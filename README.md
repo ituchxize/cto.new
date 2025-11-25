@@ -10,10 +10,13 @@ A robust Python library for handling Enterprise WeChat (WeCom) messages with bui
 - **Message Models**: Typed message models for text, image, voice, video, file, location, and event messages
 - **Extensible Registry**: Register custom message types for specialized handling
 - **Message Dispatcher**: Route messages to appropriate handlers based on type with pluggable hooks
+- **Framework Adapters**: Ready-to-use HTTP endpoint adapters for Flask, Django, and FastAPI
 - **Structured Logging**: Module-level logging for debugging and monitoring
 - **Error Handling**: Comprehensive exception hierarchy for different failure scenarios
 
 ## Installation
+
+### Core Library
 
 ```bash
 pip install -r requirements.txt
@@ -23,6 +26,27 @@ Or with pip directly:
 
 ```bash
 pip install pycryptodome python-dotenv
+```
+
+### With Framework Support
+
+Install with support for your preferred web framework:
+
+```bash
+# Flask support
+pip install -e ".[flask]"
+
+# Django support
+pip install -e ".[django]"
+
+# FastAPI support
+pip install -e ".[fastapi]"
+
+# All frameworks
+pip install -e ".[all]"
+
+# Development dependencies
+pip install -e ".[dev]"
 ```
 
 ## Quick Start
@@ -200,70 +224,128 @@ The demo includes:
 4. Dispatcher usage
 5. Full workflow simulation
 
-## Integration Examples
+## Framework Adapters
 
-### Flask
+The library provides ready-to-use HTTP endpoint adapters for popular Python web frameworks. These adapters handle all the boilerplate code for:
+
+- GET request verification (echo test)
+- POST request message handling
+- Signature verification and decryption
+- Proper content-type and encoding handling
+- Error handling and logging
+
+### Flask Adapter
 
 ```python
-from flask import Flask, request
-from wecom_core import MessageDispatcher, WeComConfig
+from flask import Flask
+from wecom_core import WeComConfig, MessageDispatcher, TextMessage
+from wecom_core.adapters.flask_adapter import create_wecom_blueprint
 
 app = Flask(__name__)
 config = WeComConfig()
 dispatcher = MessageDispatcher(config.token, config.aes_key, config.corp_id)
 
 @dispatcher.message_handler("text")
-def handle_text(message):
+def handle_text(message: TextMessage):
     return f"Echo: {message.content}"
 
-@app.route("/wecom/callback", methods=["POST"])
-def wecom_callback():
-    signature = request.args.get("msg_signature")
-    timestamp = request.args.get("timestamp")
-    nonce = request.args.get("nonce")
-    
-    encrypt_text = request.get_data(as_text=True)
-    
-    result = dispatcher.handle_request(
-        signature=signature,
-        timestamp=timestamp,
-        nonce=nonce,
-        encrypt_text=encrypt_text
-    )
-    
-    return result or "success"
+# Create and register the blueprint
+wecom_bp = create_wecom_blueprint(config=config, dispatcher=dispatcher)
+app.register_blueprint(wecom_bp)
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=5000)
 ```
 
-### FastAPI
+**Installation:** `pip install -e ".[flask]"`
+
+**Endpoints:**
+- `GET /wechat/callback` - Verification endpoint
+- `POST /wechat/callback` - Message handling endpoint
+
+### Django Adapter
 
 ```python
-from fastapi import FastAPI, Query
-from wecom_core import MessageDispatcher, WeComConfig
+# urls.py
+from django.urls import path
+from wecom_core.adapters.django_adapter import wecom_callback_view
+
+urlpatterns = [
+    path('wechat/callback/', wecom_callback_view, name='wecom_callback'),
+]
+
+# apps.py
+from django.apps import AppConfig
+from wecom_core import WeComConfig, MessageDispatcher, TextMessage
+from wecom_core.adapters.django_adapter import setup_wecom_callback
+
+class MyAppConfig(AppConfig):
+    name = 'myapp'
+    
+    def ready(self):
+        config = WeComConfig()
+        dispatcher = MessageDispatcher(config.token, config.aes_key, config.corp_id)
+        
+        @dispatcher.message_handler("text")
+        def handle_text(message: TextMessage):
+            return f"Echo: {message.content}"
+        
+        setup_wecom_callback(config=config, dispatcher=dispatcher)
+```
+
+**Installation:** `pip install -e ".[django]"`
+
+**Endpoints:**
+- `GET /wechat/callback/` - Verification endpoint
+- `POST /wechat/callback/` - Message handling endpoint
+
+### FastAPI Adapter
+
+```python
+from fastapi import FastAPI
+from wecom_core import WeComConfig, MessageDispatcher, TextMessage
+from wecom_core.adapters.fastapi_adapter import create_wecom_router
 
 app = FastAPI()
 config = WeComConfig()
 dispatcher = MessageDispatcher(config.token, config.aes_key, config.corp_id)
 
 @dispatcher.message_handler("text")
-def handle_text(message):
+def handle_text(message: TextMessage):
     return f"Echo: {message.content}"
 
-@app.post("/wecom/callback")
-async def wecom_callback(
-    msg_signature: str = Query(...),
-    timestamp: str = Query(...),
-    nonce: str = Query(...),
-    body: str = None
-):
-    result = dispatcher.handle_request(
-        signature=msg_signature,
-        timestamp=timestamp,
-        nonce=nonce,
-        encrypt_text=body
-    )
-    
-    return {"status": "success", "result": result}
+# Create and include the router
+wecom_router = create_wecom_router(config=config, dispatcher=dispatcher)
+app.include_router(wecom_router)
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)
 ```
+
+**Installation:** `pip install -e ".[fastapi]"`
+
+**Endpoints:**
+- `GET /wechat/callback` - Verification endpoint
+- `POST /wechat/callback` - Message handling endpoint
+- `GET /docs` - Interactive API documentation (Swagger UI)
+
+### Full Examples
+
+Complete working examples for all frameworks are available in the [`examples/`](examples/) directory:
+
+- **Flask:** [`examples/flask_app/`](examples/flask_app/)
+- **Django:** [`examples/django_app/`](examples/django_app/)
+- **FastAPI:** [`examples/fastapi_app/`](examples/fastapi_app/)
+
+Each example includes:
+- Complete application setup
+- Message handler registration
+- Test scripts and curl commands
+- Framework-specific configuration
+- Detailed README with instructions
+
+See the [Examples README](examples/README.md) for more details.
 
 ## Development
 

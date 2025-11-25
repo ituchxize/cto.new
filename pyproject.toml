@@ -18,6 +18,22 @@ dev = [
     "pytest>=7.4.0",
     "pytest-cov>=4.1.0",
 ]
+flask = [
+    "flask>=2.0.0",
+]
+django = [
+    "django>=3.2.0",
+]
+fastapi = [
+    "fastapi>=0.100.0",
+    "uvicorn>=0.23.0",
+]
+all = [
+    "flask>=2.0.0",
+    "django>=3.2.0",
+    "fastapi>=0.100.0",
+    "uvicorn>=0.23.0",
+]
 
 [tool.setuptools.packages.find]
 where = ["src"]
